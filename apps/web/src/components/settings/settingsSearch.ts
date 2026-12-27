@@ -1054,6 +1054,13 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "custom-editors",
+    title: msg("Custom editors"),
+    to: "/settings/chat",
+    localEnvironmentOnly: true,
+    searchTerms: [msg("Open in editor"), msg("Open with")],
+  },
+  {
     id: "file-link-open-target",
     title: msg("Open file links in"),
     to: "/settings/chat",

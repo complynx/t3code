@@ -1,4 +1,5 @@
 import { type EnvironmentId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { customEditorId } from "@t3tools/contracts/editor";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
@@ -564,6 +565,7 @@ export function recordFetchedWorkspaceSnapshot(
  */
 export function makeServerConfigValueResolver() {
   let previousProviders: ServerConfig["providers"] | undefined;
+  let previousEditors: ServerConfig["availableEditors"] | undefined;
   return (
     projection: ServerConfigProjection | null,
     initialConfig: ServerConfig | null,
@@ -571,7 +573,15 @@ export function makeServerConfigValueResolver() {
   ): ServerConfig | null => {
     const config = resolveServerConfigValue(projection, initialConfig);
     if (config === null) return null;
-    const merged = withFetchedWorkspaceSnapshots(config, fetched);
+    let merged = withFetchedWorkspaceSnapshots(config, fetched);
+    const customEditors = config.settings?.customEditors;
+    if (customEditors?.length) {
+      previousEditors = reuseUnchanged(previousEditors, [
+        ...config.availableEditors,
+        ...customEditors.map(({ name }) => customEditorId(name)),
+      ]);
+      merged = { ...merged, availableEditors: previousEditors };
+    }
     if (merged === config) return config;
     // Keep provider identities stable across config events; the projection already reuses the rest.
     previousProviders = reuseUnchanged(previousProviders, merged.providers);

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { buildRemoteOpenUrl, EditorId } from "@t3tools/contracts/editor";
+import { buildRemoteOpenUrl, customEditorName, EditorId } from "@t3tools/contracts/editor";
 import { T, useGT, useMessages } from "gt-react";
 import { memo, use, useRef, useState } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
@@ -18,7 +18,7 @@ import {
   useRemoteOpenState,
 } from "../../remoteOpen";
 import { environmentCatalog } from "../../connection/catalog";
-import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { ChevronDownIcon, FilePenLineIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
 import { Group, GroupSeparator } from "../ui/group";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu";
@@ -48,12 +48,17 @@ const resolveOpenInOptions = (
   shiftHeld: boolean,
 ): ReadonlyArray<OpenInOption> => {
   const availableEditorSet = new Set(availableEditors);
-  return editorIconOptions(platform)
+  const options: OpenInOption[] = editorIconOptions(platform)
     .filter((option) => availableEditorSet.has(option.value))
     .map((option) => ({
       ...option,
       label: editorLabelForPlatform(option.value, platform, resolve, shiftHeld),
     }));
+  for (const value of availableEditors) {
+    const label = customEditorName(value);
+    if (label !== undefined) options.push({ value, label, Icon: FilePenLineIcon, kind: "generic" });
+  }
+  return options;
 };
 
 function getOpenInIconClass(kind: OpenInOption["kind"]) {

@@ -13,6 +13,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -37,6 +38,20 @@ const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
+
+it("requires provider management to configure custom editors and rejects ambiguous entries", () => {
+  const entry = { name: "Example", executable: "/opt/Example Editor/bin/editor" };
+  const patch = decodeServerSettingsPatch({ customEditors: [entry] });
+  expect(requiredScopesForServerSettingsPatch(patch)).toContain("providers:manage");
+  expect(requiredScopesForServerSettingsPatch({ customEditors: [] })).toContain("providers:manage");
+  for (const invalid of [
+    { ...entry, executable: "editor" },
+    { ...entry, name: "VS Code" },
+    { ...entry, name: "example" },
+  ]) {
+    expect(() => decodeServerSettingsPatch({ customEditors: [entry, invalid] })).toThrow();
+  }
+});
 
 describe("storage cleanup settings", () => {
   it("keeps cleanup disabled for existing installations", () => {

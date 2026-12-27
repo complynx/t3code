@@ -204,6 +204,32 @@ describe("host editor access", () => {
   });
 });
 
+it("opens a project with the preferred custom editor and falls back after removal", async () => {
+  await using fixture = await setup();
+  const { renderPicker, pressOpenFavorite } = fixture;
+  state.allowed.add(selected);
+  await renderPicker(["custom:Example"]);
+  await pressOpenFavorite();
+  expect(state.run).toHaveBeenLastCalledWith({
+    environmentId: selected,
+    input: { cwd: "/work/project", editor: "custom:Example", position: {} },
+  });
+  await renderPicker(["vscode", "custom:Example"]);
+  await pressOpenFavorite();
+  expect(state.run).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({ editor: "custom:Example" }),
+    }),
+  );
+  await renderPicker(["vscode"]);
+  await pressOpenFavorite();
+  expect(state.run).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({ editor: "vscode" }),
+    }),
+  );
+});
+
 describe("previewed file targets", () => {
   it("opens a file whose name ends in a number as an exact path", async () => {
     await using fixture = await setup();

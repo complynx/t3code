@@ -30,6 +30,7 @@ import {
   waitForDesktopUpdateTarget,
 } from "./server.ts";
 import {
+  makeServerConfigValueResolver,
   recordFetchedWorkspaceSnapshot,
   resolveServerConfigValue,
   withFetchedWorkspaceSnapshots,
@@ -266,6 +267,26 @@ describe("server state projection", () => {
       text: "Failed. More info: https://github.com/pingdotgg/t3code/blob/main/docs/../../evil",
       moreInfoUrl: null,
     });
+  });
+
+  it("combines custom editors with late discovery and removes deleted entries", () => {
+    const resolve = makeServerConfigValueResolver();
+    const settings = {
+      ...CONFIG.settings,
+      customEditors: [
+        { name: "First", executable: "/opt/first" },
+        { name: "Second", executable: "/opt/second" },
+      ],
+    };
+    const initial = { ...CONFIG, settings };
+    expect(resolve(null, initial, [])?.availableEditors).toEqual(["custom:First", "custom:Second"]);
+    const live = (config: ServerConfig) =>
+      resolve({ config, latestEvent: snapshotEvent(config), source: "live" }, initial, []);
+    const discovered: ServerConfig = { ...initial, availableEditors: ["vscode"] };
+    expect(live(discovered)?.availableEditors).toEqual(["vscode", "custom:First", "custom:Second"]);
+    expect(
+      live({ ...discovered, settings: { ...settings, customEditors: [] } })?.availableEditors,
+    ).toEqual(["vscode"]);
   });
 
   it("prefers an active session config over cache until a live event arrives", () => {

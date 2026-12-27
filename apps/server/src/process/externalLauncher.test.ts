@@ -137,6 +137,45 @@ const layerTest = (input: {
   );
 };
 
+it.effect("opens files and projects only with a saved custom editor", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: "editor test " });
+    const executable = path.join(folder, "editor.exe");
+    yield* fs.writeFileString(executable, "");
+    yield* fs.chmod(executable, 0o755);
+    const editors = [{ name: "Example", executable }];
+    const spawned: ChildProcess.StandardCommand[] = [];
+    yield* Effect.gen(function* () {
+      const launcher = yield* ExternalLauncher.ExternalLauncher;
+      const input = { editor: "custom:Example", cwd: folder } as const;
+      yield* launcher.launchEditor(input, editors);
+      const file = path.join(folder, "sample & other.ts");
+      yield* launcher.launchEditor(
+        { ...input, cwd: file, position: { line: 12, column: 4 } },
+        editors,
+      );
+      const removed = yield* Effect.flip(launcher.launchEditor(input, []));
+      assert.equal(removed._tag, "ExternalLauncherUnknownEditorError");
+      assert.deepEqual(
+        spawned.map(({ command, args, options }) => [command, args, options.shell]),
+        [
+          [executable, [folder], false],
+          [executable, [file + ":12:4"], false],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          platform: windowsHost ? "win32" : "linux",
+          onSpawn: (command) => spawned.push(command),
+        }),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect.each([
   { lookup: "SYSTEMROOT", env: { SYSTEMROOT: "D:\\Windows", windir: "E:\\Windows" }, drive: "D" },
 ])("opens the WSL browser via $lookup with the requested URL", ({ lookup, env, drive }) =>

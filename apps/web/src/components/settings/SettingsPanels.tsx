@@ -2,6 +2,7 @@ import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced"
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
+import { CustomEditorsRow } from "./CustomEditorsRow";
 import { NotificationSettings } from "./NotificationSettings";
 import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
@@ -1620,6 +1621,7 @@ export function ChatSettingsPanel() {
             </Select>
           }
         />
+        <CustomEditorsRow />
       </SettingsSection>
 
       <SettingsSection id="opening-threads" title={gt`Opening threads`}>

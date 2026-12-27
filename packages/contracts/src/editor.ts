@@ -149,8 +149,40 @@ export const EDITORS = [
   { id: "devin", label: "Devin", commands: ["devin-desktop"], launchStyle: "goto" },
 ] as const satisfies ReadonlyArray<EditorDefinition>;
 
-export const EditorId = Schema.Literals(EDITORS.map((e) => e.id));
+const CustomEditorName = Schema.NonEmptyString.check(
+  Schema.isTrimmed(),
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[^,\x00-\x1f]+$/),
+);
+export const CustomEditors = Schema.Array(
+  Schema.Struct({
+    name: CustomEditorName,
+    executable: TrimmedNonEmptyString.check(
+      Schema.isPattern(/^(?:\/[^/\0\r\n][^\0\r\n]*|[a-z]:[\\/][^\0\r\n]*\.exe)$/i),
+    ),
+  }),
+).check(
+  Schema.makeFilter((editors) => {
+    const names = new Set<string>(EDITORS.map((editor) => editor.label.toLowerCase()));
+    for (const { name } of editors) {
+      if (names.has(name.toLowerCase())) return false;
+      names.add(name.toLowerCase());
+    }
+    return true;
+  }),
+);
+export type CustomEditors = typeof CustomEditors.Type;
+
+export const EditorId = Schema.Union([
+  Schema.Literals(EDITORS.map((e) => e.id)),
+  Schema.TemplateLiteral([Schema.Literal("custom:"), CustomEditorName]),
+]);
 export type EditorId = typeof EditorId.Type;
+
+export const customEditorId = (name: string): EditorId => `custom:${name}`;
+
+export const customEditorName = (id: EditorId) =>
+  id.startsWith("custom:") ? id.slice("custom:".length) : undefined;
 
 export const FileManagerRevealKind = Schema.Literals(["finder", "file-explorer", "files"]);
 export type FileManagerRevealKind = typeof FileManagerRevealKind.Type;

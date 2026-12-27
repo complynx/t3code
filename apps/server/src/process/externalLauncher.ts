@@ -3,6 +3,8 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as NodePath from "@effect/platform-node/NodePath";
 import {
   EDITORS,
+  customEditorName,
+  type CustomEditors,
   ExternalLauncherError,
   ExternalLauncherBrowserSpawnError,
   ExternalLauncherCommandNotFoundError,
@@ -146,7 +148,7 @@ function parseTargetPathAndPosition(target: string): Option.Option<TargetPathAnd
 }
 
 function resolveCommandEditorArgs(
-  editor: (typeof EDITORS)[number],
+  editor: Pick<(typeof EDITORS)[number], "launchStyle">,
   target: string,
   isDirectory: boolean,
   projectRoot: string | undefined,
@@ -541,12 +543,16 @@ export class ExternalLauncher extends Context.Service<
       FileManagerRevealKind | undefined
     >;
     readonly launchBrowser: (target: string) => Effect.Effect<void, ExternalLauncherError>;
-    readonly launchEditor: (input: LaunchEditorInput) => Effect.Effect<void, ExternalLauncherError>;
+    readonly launchEditor: (
+      input: LaunchEditorInput,
+      customEditors?: CustomEditors,
+    ) => Effect.Effect<void, ExternalLauncherError>;
   }
 >()("t3/process/externalLauncher") {}
 
 const resolveEditorLaunch = Effect.fn("resolveEditorLaunch")(function* (
   input: LaunchEditorInput,
+  customEditors: CustomEditors,
 ): Effect.fn.Return<
   EditorLaunch,
   ExternalLauncherError,
@@ -559,6 +565,30 @@ const resolveEditorLaunch = Effect.fn("resolveEditorLaunch")(function* (
     "externalLauncher.cwd": input.cwd,
     "externalLauncher.platform": platform,
   });
+  const name = customEditorName(input.editor);
+  if (name !== undefined) {
+    const editor = customEditors.find((entry) => entry.name === name);
+    const path = yield* Path.Path;
+    if (
+      !editor ||
+      !path.isAbsolute(editor.executable) ||
+      (platform === "win32" && !editor.executable.toLowerCase().endsWith(".exe"))
+    ) {
+      return yield* new ExternalLauncherUnknownEditorError({ editor: input.editor });
+    }
+    return {
+      editor: input.editor,
+      command: editor.executable,
+      target: input.cwd,
+      args: resolveCommandEditorArgs(
+        { launchStyle: "direct-path" },
+        input.cwd,
+        false,
+        input.projectRoot,
+        input.position,
+      ),
+    };
+  }
   const editorDef = EDITORS.find((editor) => editor.id === input.editor);
   if (!editorDef) {
     return yield* new ExternalLauncherUnknownEditorError({ editor: input.editor });
@@ -1126,6 +1156,7 @@ const revealWindowsItem = Effect.fn("externalLauncher.revealWindowsItem")(functi
 
 const launchEditor = Effect.fn("externalLauncher.launchEditor")(function* (
   input: LaunchEditorInput,
+  customEditors: CustomEditors,
   folderHandlers: Effect.Effect<WindowsFolderHandlers>,
   serviceSession: Effect.Effect<boolean>,
   revealInDesktopApp: (path: string) => Effect.Effect<boolean>,
@@ -1136,7 +1167,7 @@ const launchEditor = Effect.fn("externalLauncher.launchEditor")(function* (
   const cwd = expandHomePath(input.cwd, home);
   const projectRoot =
     input.projectRoot === undefined ? undefined : expandHomePath(input.projectRoot, home);
-  const launch = yield* resolveEditorLaunch({ ...input, cwd, projectRoot });
+  const launch = yield* resolveEditorLaunch({ ...input, cwd, projectRoot }, customEditors);
   if (input.editor === "file-manager" && input.reveal === true) {
     const platform = yield* HostProcess.Platform;
     if (
@@ -1424,10 +1455,11 @@ export const make = Effect.gen(function* () {
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     ),
     launchEditor: Effect.fnUntraced(
-      function* (input) {
+      function* (input, customEditors = []) {
         return yield* provideCommandResolutionServices(
           launchEditor(
             input,
+            customEditors,
             cachedWindowsFolderHandlers,
             cachedWindowsServiceSession,
             revealInDesktopApp,
